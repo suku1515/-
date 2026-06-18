@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>수업용 하노이의 탑 시뮬레이터</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap');
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+        }
+        .peg-line {
+            width: 16px;
+            height: 240px;
+            border-radius: 8px 8px 0 0;
+        }
+        .peg-base {
+            height: 20px;
+            border-radius: 8px;
+        }
+        .disk {
+            transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+        }
+        .disk.dragging {
+            opacity: 0.7;
+            transform: scale(1.05);
+            transition: none;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen text-slate-800 flex flex-col">
+
+    <!-- Header -->
+    <header class="bg-white border-b border-slate-200 py-4 px-6 sticky top-0 z-50 shadow-sm">
+        <div class="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-3">
+                <div class="p-2 bg-indigo-100 text-indigo-600 rounded-lg">
+                    <i data-lucide="layers" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
+                        하노이의 탑 시뮬레이터
+                        <span class="text-xs font-semibold bg-indigo-50 text-indigo-600 px-2.5 py-0.5 rounded-full">수업용</span>
+                    </h1>
+                    <p class="text-xs text-slate-500">원반의 이동 과정과 수학적 원리를 탐구합니다.</p>
+                </div>
+            </div>
+            <!-- Quick Formula -->
+            <div class="bg-slate-100 px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-3">
+                <span class="text-slate-600">최소 이동 공식:</span>
+                <span class="text-indigo-600 font-bold text-base bg-white px-2 py-0.5 rounded shadow-sm">$$2^n - 1$$</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Grid -->
+    <main class="flex-grow max-w-7xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- Left Panel: Control & Board (9 Columns) -->
+        <div class="lg:col-span-8 flex flex-col gap-6">
+            
+            <!-- Control Bar -->
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row gap-4 justify-between items-center">
+                <!-- Disk Count Slider -->
+                <div class="w-full md:w-auto flex items-center gap-4 flex-grow max-w-md">
+                    <span class="text-sm font-bold text-slate-700 whitespace-nowrap">원반 개수:</span>
+                    <input type="range" id="diskRange" min="3" max="8" value="7" 
+                           class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-indigo-600">
+                    <span id="diskCountVal" class="text-lg font-extrabold text-indigo-600 bg-indigo-50 px-3 py-1 rounded-md min-w-[36px] text-center">7</span>
+                </div>
+
+                <!-- Simulation Speed -->
+                <div class="w-full md:w-auto flex items-center gap-2 min-w-[200px]">
+                    <span class="text-sm font-bold text-slate-700 whitespace-nowrap">자동 속도:</span>
+                    <select id="speedSelect" class="bg-slate-100 border border-slate-200 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 w-full">
+                        <option value="1200">아주 천천히 (1.2초)</option>
+                        <option value="800">천천히 (0.8초)</option>
+                        <option value="400" selected>보통 (0.4초)</option>
+                        <option value="150">빠르게 (0.15초)</option>
+                        <option value="50">매우 빠르게 (0.05초)</option>
+                    </select>
+                </div>
+
+                <!-- Reset / Initialize -->
+                <button id="resetBtn" class="w-full md:w-auto flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-900 text-white font-semibold py-2 px-4 rounded-xl transition duration-200 shadow-md">
+                    <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                    초기화
+                </button>
+            </div>
+
+            <!-- Simulation Canvas Area -->
+            <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col flex-grow min-h-[420px] justify-between relative overflow-hidden">
+                
+                <!-- Status Display Inside Canvas -->
+                <div class="flex justify-between items-center mb-6">
+                    <div class="flex items-center gap-2 bg-slate-50 border border-slate-100 rounded-lg px-3 py-1.5">
+                        <span class="text-xs text-slate-500 font-medium">현재 이동 횟수:</span>
+                        <span id="currentMoves" class="text-lg font-black text-indigo-600">0</span>
+                    </div>
+                    <div class="flex items-center gap-2 bg-indigo-50 border border-indigo-100 rounded-lg px-3 py-1.5">
+                        <span class="text-xs text-indigo-500 font-medium">목표 최소 횟수:</span>
+                        <span id="targetMoves" class="text-lg font-black text-indigo-700">127</span>
+                    </div>
+                </div>
+
+                <!-- Active Alert / Message Box -->
+                <div id="toastMessage" class="hidden absolute top-20 left-1/2 transform -translate-x-1/2 bg-emerald-500 text-white font-bold px-6 py-3 rounded-full shadow-lg z-20 flex items-center gap-2 animate-bounce">
+                    <i data-lucide="sparkles" class="w-5 h-5"></i>
+                    <span id="toastText">축하합니다! 하노이의 탑을 완성했습니다.</span>
+                </div>
+
+                <div id="errorMessage" class="hidden absolute top-20 left-1/2 transform -translate-x-1/2 bg-rose-500 text-white font-semibold px-6 py-3 rounded-xl shadow-lg z-20 flex items-center gap-2">
+                    <i data-lucide="alert-circle" class="w-5 h-5"></i>
+                    <span id="errorText">잘못된 이동입니다! 더 큰 원반은 작은 원반 위에 놓을 수 없습니다.</span>
+                </div>
+
+                <!-- The Play Field (3 Pegs) -->
+                <div class="flex justify-around items-end relative h-[280px] w-full px-2 mt-4" id="pegsContainer">
+                    
+                    <!-- Peg A -->
+                    <div class="peg-column flex flex-col items-center justify-end w-1/3 h-full relative cursor-pointer group" data-peg="0">
+                        <!-- Peg Column Hover Target -->
+                        <div class="absolute inset-0 bg-indigo-50/0 group-hover:bg-indigo-50/20 rounded-xl transition duration-150"></div>
+                        <!-- Peg Visual Line -->
+                        <div class="peg-line bg-slate-300 group-hover:bg-indigo-300 shadow-inner z-0 absolute bottom-3"></div>
+                        <!-- Disks Container inside Peg -->
+                        <div class="disks-container w-full flex flex-col-reverse items-center justify-end z-10 mb-3" style="height: 240px;">
+                            <!-- Disks will be dynamically added here -->
+                        </div>
+                        <!-- Peg Base -->
+                        <div class="peg-base w-[90%] bg-slate-700 group-hover:bg-indigo-900 shadow-md text-white text-xs font-bold flex items-center justify-center z-10">시작 (A)</div>
+                    </div>
+
+                    <!-- Peg B -->
+                    <div class="peg-column flex flex-col items-center justify-end w-1/3 h-full relative cursor-pointer group" data-peg="1">
+                        <div class="absolute inset-0 bg-indigo-50/0 group-hover:bg-indigo-50/20 rounded-xl transition duration-150"></div>
+                        <div class="peg-line bg-slate-300 group-hover:bg-indigo-300 shadow-inner z-0 absolute bottom-3"></div>
+                        <div class="disks-container w-full flex flex-col-reverse items-center justify-end z-10 mb-3" style="height: 240px;"></div>
+                        <div class="peg-base w-[90%] bg-slate-700 group-hover:bg-indigo-900 shadow-md text-white text-xs font-bold flex items-center justify-center z-10">경유 (B)</div>
+                    </div>
+
+                    <!-- Peg C -->
+                    <div class="peg-column flex flex-col items-center justify-end w-1/3 h-full relative cursor-pointer group" data-peg="2">
+                        <div class="absolute inset-0 bg-indigo-50/0 group-hover:bg-indigo-50/20 rounded-xl transition duration-150"></div>
+                        <div class="peg-line bg-slate-300 group-hover:bg-indigo-300 shadow-inner z-0 absolute bottom-3"></div>
+                        <div class="disks-container w-full flex flex-col-reverse items-center justify-end z-10 mb-3" style="height: 240px;"></div>
+                        <div class="peg-base w-[90%] bg-slate-700 group-hover:bg-indigo-900 shadow-md text-white text-xs font-bold flex items-center justify-center z-10">도착 (C)</div>
+                    </div>
+
+                </div>
+
+                <!-- Auto Control Buttons (Bottom of Canvas) -->
+                <div class="flex flex-wrap gap-3 justify-center border-t border-slate-100 pt-5 mt-4">
+                    <button id="prevBtn" class="flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+                        <i data-lucide="skip-back" class="w-4 h-4"></i>
+                        이전 단계
+                    </button>
+                    <button id="autoPlayBtn" class="flex items-center gap-1.5 px-6 py-2.5 rounded-xl text-sm font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-md transition">
+                        <i data-lucide="play" class="w-4 h-4"></i>
+                        <span>자동 해결</span>
+                    </button>
+                    <button id="pauseBtn" class="hidden flex items-center gap-1.5 px-6 py-2.5 rounded-xl text-sm font-bold bg-amber-500 hover:bg-amber-600 text-white shadow-md transition">
+                        <i data-lucide="pause" class="w-4 h-4"></i>
+                        <span>일시 정지</span>
+                    </button>
+                    <button id="nextBtn" class="flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+                        다음 단계
+                        <i data-lucide="skip-forward" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+            </div>
+
+        </div>
+
+        <!-- Right Panel: Lessons, History & Guide (4 Columns) -->
+        <div class="lg:col-span-4 flex flex-col gap-6">
+            
+            <!-- Rules & Interactive Instruction -->
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <h3 class="text-base font-bold text-slate-900 mb-3 flex items-center gap-2">
+                    <i data-lucide="help-circle" class="text-indigo-500 w-5 h-5"></i>
+                    하노이의 탑 규칙
+                </h3>
+                <ul class="text-xs text-slate-600 space-y-2.5 list-none pl-0">
+                    <li class="flex items-start gap-2">
+                        <span class="w-4 h-4 bg-indigo-100 text-indigo-700 rounded-full flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5">1</span>
+                        <span>한 번에 <strong>하나의 원반</strong>만 이동할 수 있습니다.</span>
+                    </li>
+                    <li class="flex items-start gap-2">
+                        <span class="w-4 h-4 bg-indigo-100 text-indigo-700 rounded-full flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5">2</span>
+                        <span>큰 원반이 <strong>작은 원반 위</strong>에 올라갈 수 없습니다.</span>
+                    </li>
+                    <li class="flex items-start gap-2">
+                        <span class="w-4 h-4 bg-indigo-100 text-indigo-700 rounded-full flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5">3</span>
+                        <span>원반을 직접 클릭 후 옮길 기둥을 클릭하여 손쉽게 이동해 보세요!</span>
+                    </li>
+                </ul>
+            </div>
+
+            <!-- Mathematical Background -->
+            <div class="bg-indigo-900 text-indigo-100 p-5 rounded-2xl shadow-md">
+                <h3 class="text-base font-bold text-white mb-3 flex items-center gap-2">
+                    <i data-lucide="graduation-cap" class="text-indigo-300 w-5 h-5"></i>
+                    수학적 원리 해설
+                </h3>
+                <div class="space-y-3 text-xs leading-relaxed text-indigo-200">
+                    <p>원반 $n$개를 옮기기 위한 최소 이동 횟수를 $a_n$이라 할 때, 다음과 같은 관계를 가집니다.</p>
+                    <div class="bg-indigo-950/60 p-2.5 rounded-lg border border-indigo-800 font-mono text-center text-sm font-semibold text-white">
+                        $a_n = 2a_{n-1} + 1 \quad (a_1 = 1)$
+                    </div>
+                    <p>이 점화식을 풀면 다음과 같은 등비수열 형태의 일반항을 얻을 수 있습니다.</p>
+                    <div class="bg-indigo-950/60 p-2.5 rounded-lg border border-indigo-800 font-mono text-center text-sm font-semibold text-white">
+                        $a_n = 2^n - 1$
+                    </div>
+                    <div class="border-t border-indigo-800 pt-2 mt-2">
+                        <span class="font-bold text-white text-xs block mb-1">💡 탐구 질문:</span>
+                        <p class="text-[11px]">원반의 개수가 1개 늘어날 때마다 이동 횟수는 왜 2배에 가깝게 증가할까요? (가장 큰 원반을 옮기기 전후의 과정을 고민해 보세요!)</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Play History Console -->
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col flex-grow min-h-[220px]">
+                <div class="flex justify-between items-center mb-3">
+                    <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                        <i data-lucide="scroll" class="text-indigo-500 w-5 h-5"></i>
+                        이동 기록 (History)
+                    </h3>
+                    <button id="clearHistoryBtn" class="text-xs text-slate-400 hover:text-slate-600 font-medium">비우기</button>
+                </div>
+                <!-- History Container -->
+                <div id="historyLog" class="bg-slate-50 border border-slate-100 rounded-xl p-3 flex-grow overflow-y-auto max-h-[240px] text-xs font-mono space-y-1.5 scrollbar-thin">
+                    <div class="text-slate-400 text-center py-8">이동을 시작하면 기록이 여기에 표시됩니다.</div>
+                </div>
+            </div>
+
+        </div>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-400 mt-auto">
+        <p>© 2026 하노이의 탑 교육용 시뮬레이터. 수학 탐구 및 코딩 연계 수업용 모델.</p>
+    </footer>
+
+    <!-- JavaScript logic -->
+    <script>
+        // --- 1. Variables & State ---
+        let disksCount = 7;
+        let pegs = [[], [], []]; // index 0: A, 1: B, 2: C
+        let totalMoves = 0;
+        let selectedPeg = null; // Used for click-to-move input
+        let isAutoPlaying = false;
+        let autoStepIndex = 0;
+        let movesSequence = []; // Storage for AI solution moves
+        let playInterval = null;
+        let dragSrcPeg = null;
+
+        // Custom palette for high distinction on up to 8 disks
+        const diskColors = [
+            'from-rose-500 to-rose-600',       // Disk 1 (Smallest)
+            'from-orange-500 to-orange-600',   // Disk 2
+            'from-amber-400 to-amber-500',     // Disk 3
+            'from-emerald-500 to-emerald-600', // Disk 4
+            'from-teal-500 to-teal-600',       // Disk 5
+            'from-cyan-500 to-cyan-600',       // Disk 6
+            'from-indigo-500 to-indigo-600',   // Disk 7
+            'from-purple-500 to-purple-600'    // Disk 8 (Largest)
+        ];
+
+        // --- 2. DOM Elements ---
+        const diskRange = document.getElementById('diskRange');
+        const diskCountVal = document.getElementById('diskCountVal');
+        const currentMovesText = document.getElementById('currentMoves');
+        const targetMovesText = document.getElementById('targetMoves');
+        const pegsContainer = document.getElementById('pegsContainer');
+        const resetBtn = document.getElementById('resetBtn');
+        const autoPlayBtn = document.getElementById('autoPlayBtn');
+        const pauseBtn = document.getElementById('pauseBtn');
+        const prevBtn = document.getElementById('prevBtn');
+        const nextBtn = document.getElementById('nextBtn');
+        const speedSelect = document.getElementById('speedSelect');
+        const historyLog = document.getElementById('historyLog');
+        const clearHistoryBtn = document.getElementById('clearHistoryBtn');
+        const toastMessage = document.getElementById('toastMessage');
+        const errorMessage = document.getElementById('errorMessage');
+
+        // --- 3. Initializer / Simulator Core ---
+        function initSimulator() {
+            stopAutoPlay();
+            disksCount = parseInt(diskRange.value);
+            diskCountVal.textContent = disksCount;
+            totalMoves = 0;
+            currentMovesText.textContent = totalMoves;
+            targetMovesText.textContent = Math.pow(2, disksCount) - 1;
+            selectedPeg = null;
+
+            // Prepare Initial state
+            pegs = [[], [], []];
+            for (let i = disksCount; i >= 1; i--) {
+                pegs[0].push(i); // Push largest to smallest in Peg A
+            }
+
+            // Generate full solver steps for the active disksCount
+            movesSequence = [];
+            generateHanoiSteps(disksCount, 0, 2, 1);
+            autoStepIndex = 0;
+
+            // Clear visual logs
+            historyLog.innerHTML = '<div class="text-slate-400 text-center py-8">이동을 시작하면 기록이 여기에 표시됩니다.</div>';
+
+            renderPegs();
+            hideToast();
+            hideError();
+        }
+
+        // Generate entire optimal solver array
+        function generateHanoiSteps(n, from, to, aux) {
+            if (n === 1) {
+                movesSequence.push({ from, to });
+                return;
+            }
+            generateHanoiSteps(n - 1, from, aux, to);
+            movesSequence.push({ from, to });
+            generateHanoiSteps(n - 1, aux, to, from);
+        }
+
+        // --- 4. Render Engine ---
+        function renderPegs() {
+            const pegElements = document.querySelectorAll('.peg-column');
+            
+            pegElements.forEach((pegEl, pegIdx) => {
+                const container = pegEl.querySelector('.disks-container');
+                container.innerHTML = ''; // clear previous elements
+                
+                const diskStack = pegs[pegIdx];
+                diskStack.forEach((diskSize, relativeIdx) => {
+                    const diskEl = document.createElement('div');
+                    diskEl.classList.add(
+                        'disk', 
+                        'bg-gradient-to-r', 
+                        ...diskColors[diskSize - 1].split(' '), 
+                        'text-white', 
+                        'font-bold', 
+                        'text-xs', 
+                        'flex', 
+                        'items-center', 
+                        'justify-center', 
+                        'rounded-full', 
+                        'shadow-md', 
+                        'my-0.5', 
+                        'select-none',
+                        'cursor-grab'
+                    );
+
+                    // Responsive Width adjustment based on disk size ratio
+                    const widthPercent = 30 + (diskSize / disksCount) * 65; 
+                    diskEl.style.width = `${widthPercent}%`;
+                    diskEl.style.height = `${Math.min(30, 210 / disksCount)}px`;
+                    diskEl.textContent = diskSize;
+
+                    // Set draggable attribute only to the top elements
+                    const isTop = relativeIdx === diskStack.length - 1;
+                    diskEl.setAttribute('draggable', isTop ? 'true' : 'false');
+                    
+                    if (!isTop) {
+                        diskEl.classList.add('opacity-90');
+                        diskEl.classList.remove('cursor-grab');
+                        diskEl.classList.add('cursor-not-allowed');
+                    }
+
+                    // Click selector visuals
+                    if (selectedPeg === pegIdx && isTop) {
+                        diskEl.classList.add('ring-4', 'ring-indigo-400', 'ring-offset-2', 'animate-pulse');
+                    }
+
+                    // Drag Drop Event Hooks
+                    if (isTop) {
+                        diskEl.addEventListener('dragstart', (e) => {
+                            if (isAutoPlaying) {
+                                e.preventDefault();
+                                return;
+                            }
+                            dragSrcPeg = pegIdx;
+                            diskEl.classList.add('dragging');
+                            e.dataTransfer.setData('text/plain', pegIdx);
+                        });
+
+                        diskEl.addEventListener('dragend', () => {
+                            diskEl.classList.remove('dragging');
+                        });
+                    }
+
+                    container.appendChild(diskEl);
+                });
+
+                // Highlight Peg visual column if selected
+                const pegLine = pegEl.querySelector('.peg-line');
+                if (selectedPeg === pegIdx) {
+                    pegLine.classList.add('bg-indigo-500');
+                    pegLine.classList.remove('bg-slate-300');
+                } else {
+                    pegLine.classList.add('bg-slate-300');
+                    pegLine.classList.remove('bg-indigo-500');
+                }
+            });
+        }
+
+        // --- 5. Game Rules Logic (Move Engine) ---
+        function executeMove(from, to) {
+            hideError();
+            if (from === to) {
+                selectedPeg = null;
+                renderPegs();
+                return false;
+            }
+
+            const fromStack = pegs[from];
+            const toStack = pegs[to];
+
+            if (fromStack.length === 0) {
+                showError("출발지에 옮길 원반이 없습니다!");
+                selectedPeg = null;
+                renderPegs();
+                return false;
+            }
+
+            const movingDisk = fromStack[fromStack.length - 1];
+            const topDestDisk = toStack[toStack.length - 1];
+
+            // Size Safety Rule Validation
+            if (topDestDisk && movingDisk > topDestDisk) {
+                showError("더 큰 원반은 작은 원반 위에 놓을 수 없습니다!");
+                selectedPeg = null;
+                renderPegs();
+                return false;
+            }
+
+            // Move Validated
+            fromStack.pop();
+            toStack.push(movingDisk);
+            totalMoves++;
+            currentMovesText.textContent = totalMoves;
+
+            // Push to History Container
+            addHistoryLog(movingDisk, from, to);
+
+            // Clear interactions
+            selectedPeg = null;
+            renderPegs();
+
+            // Win Condition Verification
+            checkWin();
+            return true;
+        }
+
+        // Visual Logs
+        function addHistoryLog(disk, from, to) {
+            const pegNames = ['A', 'B', 'C'];
+            const logEntry = document.createElement('div');
+            logEntry.className = 'flex items-center justify-between py-1 border-b border-slate-100 hover:bg-slate-100/50 px-1 text-slate-700';
+            logEntry.innerHTML = `
+                <span class="font-semibold text-indigo-600">Move ${totalMoves}</span>
+                <span>원반 ${disk}번 : [${pegNames[from]}] → [${pegNames[to]}]</span>
+            `;
+            
+            // Remove helper initial empty text
+            if (historyLog.querySelector('.text-slate-400')) {
+                historyLog.innerHTML = '';
+            }
+            
+            historyLog.appendChild(logEntry);
+            historyLog.scrollTop = historyLog.scrollHeight;
+        }
+
+        // Success State Checker
+        function checkWin() {
+            // Check if all elements successfully exist on Peg C (2)
+            if (pegs[2].length === disksCount) {
+                const targetOptimal = Math.pow(2, disksCount) - 1;
+                let winMsg = `축하합니다! ${totalMoves}번 만에 하노이의 탑을 정복했습니다.`;
+                if (totalMoves === targetOptimal) {
+                    winMsg += " (최소 횟수 달성!) 🏆";
+                }
+                showToast(winMsg);
+                stopAutoPlay();
+            }
+        }
+
+        // --- 6. Event Listeners ---
+
+        // Dragover triggers for standard elements
+        document.querySelectorAll('.peg-column').forEach(pegEl => {
+            pegEl.addEventListener('dragover', (e) => {
+                e.preventDefault(); // Required to allow drop
+            });
+
+            pegEl.addEventListener('drop', (e) => {
+                e.preventDefault();
+                if (isAutoPlaying) return;
+
+                const fromPeg = parseInt(e.dataTransfer.getData('text/plain'));
+                const toPeg = parseInt(pegEl.getAttribute('data-peg'));
+                
+                if (!isNaN(fromPeg)) {
+                    executeMove(fromPeg, toPeg);
+                }
+            });
+
+            // Tap/Click based controller
+            pegEl.addEventListener('click', () => {
+                if (isAutoPlaying) return;
+
+                const clickedPegIdx = parseInt(pegEl.getAttribute('data-peg'));
+
+                if (selectedPeg === null) {
+                    // Selecting top element from the source peg
+                    if (pegs[clickedPegIdx].length > 0) {
+                        selectedPeg = clickedPegIdx;
+                        renderPegs();
+                    }
+                } else {
+                    // Try to move to chosen path
+                    executeMove(selectedPeg, clickedPegIdx);
+                }
+            });
+        });
+
+        // Disk Size Control Slider
+        diskRange.addEventListener('input', () => {
+            initSimulator();
+        });
+
+        // Initialize click
+        resetBtn.addEventListener('click', () => {
+            initSimulator();
+        });
+
+        // --- 7. Auto Playback Loop Engine ---
+        autoPlayBtn.addEventListener('click', () => {
+            if (isAutoPlaying) return;
+            startAutoPlay();
+        });
+
+        pauseBtn.addEventListener('click', () => {
+            stopAutoPlay();
+        });
+
+        // Single Step Forward
+        nextBtn.addEventListener('click', () => {
+            if (isAutoPlaying) stopAutoPlay();
+            stepForward();
+        });
+
+        // Single Step Backward
+        prevBtn.addEventListener('click', () => {
+            if (isAutoPlaying) stopAutoPlay();
+            stepBackward();
+        });
+
+        function startAutoPlay() {
+            isAutoPlaying = true;
+            autoPlayBtn.classList.add('hidden');
+            pauseBtn.classList.remove('hidden');
+            
+            const speed = parseInt(speedSelect.value);
+            playInterval = setInterval(() => {
+                if (autoStepIndex < movesSequence.length) {
+                    const step = movesSequence[autoStepIndex];
+                    const success = executeMove(step.from, step.to);
+                    if (success) {
+                        autoStepIndex++;
+                    } else {
+                        stopAutoPlay();
+                    }
+                } else {
+                    stopAutoPlay();
+                }
+            }, speed);
+        }
+
+        function stopAutoPlay() {
+            isAutoPlaying = false;
+            autoPlayBtn.classList.remove('hidden');
+            pauseBtn.classList.add('hidden');
+            if (playInterval) {
+                clearInterval(playInterval);
+                playInterval = null;
+            }
+        }
+
+        function stepForward() {
+            if (autoStepIndex < movesSequence.length) {
+                const step = movesSequence[autoStepIndex];
+                const success = executeMove(step.from, step.to);
+                if (success) {
+                    autoStepIndex++;
+                }
+            } else {
+                showToast("모든 자동 해결 단계를 마쳤습니다.");
+            }
+        }
+
+        function stepBackward() {
+            if (autoStepIndex > 0) {
+                // Revert current step index
+                autoStepIndex--;
+                const lastMove = movesSequence[autoStepIndex];
+                
+                // Opposite moves to undo
+                const fromStack = pegs[lastMove.to];
+                const toStack = pegs[lastMove.from];
+                
+                if (fromStack.length > 0) {
+                    const movingDisk = fromStack.pop();
+                    toStack.push(movingDisk);
+                    
+                    totalMoves--;
+                    currentMovesText.textContent = totalMoves;
+                    
+                    // Remove last history log element
+                    if (historyLog.lastChild) {
+                        historyLog.removeChild(historyLog.lastChild);
+                    }
+                    if (historyLog.children.length === 0) {
+                        historyLog.innerHTML = '<div class="text-slate-400 text-center py-8">이동을 시작하면 기록이 여기에 표시됩니다.</div>';
+                    }
+                }
+                
+                renderPegs();
+                hideToast();
+                hideError();
+            } else {
+                showError("더 이상 이전 단계로 되돌릴 수 없습니다.");
+            }
+        }
+
+        // History Log cleaner
+        clearHistoryBtn.addEventListener('click', () => {
+            historyLog.innerHTML = '<div class="text-slate-400 text-center py-8">이동을 시작하면 기록이 여기에 표시됩니다.</div>';
+        });
+
+        // Speed Adjustment during real-time running state
+        speedSelect.addEventListener('change', () => {
+            if (isAutoPlaying) {
+                stopAutoPlay();
+                startAutoPlay();
+            }
+        });
+
+        // --- 8. UI Notification Helpers ---
+        function showToast(message) {
+            toastText.textContent = message;
+            toastMessage.classList.remove('hidden');
+            setTimeout(hideToast, 5000);
+        }
+
+        function hideToast() {
+            toastMessage.classList.add('hidden');
+        }
+
+        function showError(message) {
+            errorText.textContent = message;
+            errorMessage.classList.remove('hidden');
+            setTimeout(hideError, 3000);
+        }
+
+        function hideError() {
+            errorMessage.classList.add('hidden');
+        }
+
+        // Window Init Execution
+        window.onload = function() {
+            lucide.createIcons();
+            initSimulator();
+        };
+    </script>
+    
+    <!-- LaTeX Support for math formulas inside educational content cards -->
+    <script>
+        window.MathJax = {
+            tex: {
+                inlineMath: [['$', '$'], ['\\(', '\\)']],
+                displayMath: [['$$', '$$'], ['\\[', '\\]']]
+            },
+            svg: {
+                fontCache: 'global'
+            }
+        };
+    </script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+
+</body>
+</html>
